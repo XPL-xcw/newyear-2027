@@ -219,7 +219,9 @@ body[data-phase="finale"] .hint{bottom:auto;top:calc(54% - 0px)}
 (function () {
   function fail(msg) {
     if (window.__showReady) return;
+    var old = document.getElementById('failBox'); if (old) return;
     var box = document.createElement('div');
+    box.id = 'failBox';
     box.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:28px;background:#04050c;color:#fff8ee;font:13px/1.9 sans-serif;text-align:center';
     box.innerHTML = '<div><b style="display:block;font-size:20px;margin-bottom:8px">页面未能启动</b>请改用系统浏览器（Safari、Chrome、Edge、夸克等）打开本页。' + (msg ? '<br><span style="font-size:11px;opacity:.6">' + String(msg).replace(/</g, '&lt;') + '</span>' : '') + '</div>';
     document.body.appendChild(box);
@@ -229,10 +231,13 @@ body[data-phase="finale"] .hint{bottom:auto;top:calc(54% - 0px)}
     var msg = (e && (e.message || (e.error && e.error.message))) || '';
     if (/SyntaxError|Unexpected|is not a function|is not defined|Cannot read/i.test(msg)) setTimeout(function () { fail(msg); }, 80);
   }, true);
-  var tries = 0, timer = setInterval(function () {
-    tries++; if (window.__showReady) { clearInterval(timer); return; }
-    if (tries >= 8) { clearInterval(timer); fail(''); }
-  }, 1500);
+  function arm() {
+    var tries = 0, timer = setInterval(function () {
+      tries++; if (window.__showReady) { clearInterval(timer); return; }
+      if (tries >= 7) { clearInterval(timer); fail(''); }
+    }, 1000);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', arm); else arm();
 })();
 </script>
 </head>
@@ -1303,6 +1308,7 @@ body[data-phase="finale"] .hint{bottom:auto;top:calc(54% - 0px)}
       Promise.all(ps.map(function (p) { return p && p.catch ? p.catch(function () {}) : p; })).then(function () { FX.refreshFonts(); window.__glyphsWarm = true; }).catch(function () { FX.refreshFonts(); });
       setTimeout(function () { if (!window.__glyphsWarm) { FX.refreshFonts(); window.__glyphsWarm = true; } }, 1500);
     }
+    var fb = document.getElementById('failBox'); if (fb && fb.parentNode) fb.parentNode.removeChild(fb);
     window.__showReady = true;
   }
 
