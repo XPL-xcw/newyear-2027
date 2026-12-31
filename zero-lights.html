@@ -648,7 +648,7 @@ body[data-phase="idle"] .mini,body[data-phase="finale"] .mini{opacity:1;visibili
       galaxyFlash = 1.0; starsBoost = 1.5;
     }
     function startAstro() {
-      astroFormT = 0; astroHold = true;
+      astroFormT = 0; astroHold = true; forms.length = 0;
       var g = astroGeom();
       var Rr = fitR('2027', g.R0 * 1.02, 0.02);
       addText('2027', { cx: g.cx, cy: g.cy, R: Math.min(Rr, g.R0 * 0.44), fly: .9, hold: 1e9, out: 0.01, jit: .2, origin: 'sides', delay: .15, gap: 0.02, glow: 0.9, fall: 0 });
@@ -917,6 +917,220 @@ body[data-phase="idle"] .mini,body[data-phase="finale"] .mini{opacity:1;visibili
       drawFireworks();
       for (var i = 0; i < forms.length; i++) drawForm(forms[i]);
       // white flash inside canvas for galaxy
+      if (galaxyFlash > 0.02) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; glowS(FW * .5, FH * (portrait ? .78 : .8), FW * .7, FH * .25, [255, 236, 200], 0.2 * galaxyFlash); ctx.restore(); }
+    }
+
+    // ══════════ v2: luminous spiral-galaxy sprite + true 3D armillary sphere ══════════
+    var galCv = null, galRg = 300, galSpark = [], motes = [], armRings = [], armDust = [];
+    function buildGalaxy() {
+      var r = rng(1314), i;
+      var Rg = 300, S = Math.ceil(Rg * 2.5), cn = document.createElement('canvas'); cn.width = cn.height = S;
+      var g = cn.getContext('2d'), c = S / 2;
+      var bg = g.createRadialGradient(c, c, 0, c, c, Rg * 1.24);
+      bg.addColorStop(0, 'rgba(255,244,222,.78)'); bg.addColorStop(0.05, 'rgba(255,226,182,.46)'); bg.addColorStop(0.15, 'rgba(236,198,162,.2)');
+      bg.addColorStop(0.33, 'rgba(142,132,222,.1)'); bg.addColorStop(0.6, 'rgba(82,88,192,.04)'); bg.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = bg; g.beginPath(); g.arc(c, c, Rg * 1.24, 0, 6.2832); g.fill();
+      g.globalCompositeOperation = 'lighter';
+      for (var arm = 0; arm < 2; arm++) {
+        for (i = 0; i < 46; i++) {
+          var u = i / 45, rr = 0.05 + Math.pow(u, 1.08) * 0.95, th = arm * Math.PI + rr * 4.35;
+          var x = c + Math.cos(th) * rr * Rg, y = c + Math.sin(th) * rr * Rg, rad = Rg * (0.06 + 0.13 * (1 - rr * 0.6));
+          var colr = rr < 0.3 ? [255, 234, 198] : rr < 0.62 ? [250, 216, 174] : [150, 160, 236];
+          var ag = g.createRadialGradient(x, y, 0, x, y, rad); ag.addColorStop(0, rgba(colr, 0.08)); ag.addColorStop(1, rgba(colr, 0));
+          g.fillStyle = ag; g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+        }
+      }
+      var N = coarse ? 3200 : 5600;
+      for (i = 0; i < N; i++) {
+        var rr2, th2, col, al, sz, lane = r() < 0.3, halo = !lane && r() < 0.16;
+        if (lane) { rr2 = (r() < 0.52 ? 0.57 : 0.87) + (r() - 0.5) * 0.09; th2 = r() * 6.2832; }
+        else { rr2 = Math.pow(r(), 0.6) * 1.02 + 0.02; th2 = (r() < 0.5 ? 0 : Math.PI) + rr2 * 4.35 + (r() + r() + r() - 1.5) * (0.34 + rr2 * 0.22); }
+        if (halo) { rr2 = 0.12 + Math.pow(r(), 0.8) * 0.9; th2 = r() * 6.2832; }
+        var q = r();
+        if (rr2 < 0.26) col = [255, 242, 214]; else if (rr2 < 0.56) col = q < 0.58 ? [255, 228, 184] : (q < 0.85 ? [255, 246, 226] : [190, 204, 255]); else col = q < 0.45 ? [236, 236, 250] : (q < 0.72 ? [255, 220, 168] : [160, 180, 250]);
+        al = rr2 < 0.2 ? 0.55 + r() * 0.45 : (rr2 < 0.66 ? 0.3 + r() * 0.55 : 0.2 + r() * 0.45);
+        sz = 0.55 + Math.pow(r(), 1.6) * 1.9;
+        var px = c + Math.cos(th2) * rr2 * Rg, py = c + Math.sin(th2) * rr2 * Rg;
+        if (r() < 0.05) { var sg = 4 + r() * 6, gr2 = g.createRadialGradient(px, py, 0, px, py, sg); gr2.addColorStop(0, rgba(col, al)); gr2.addColorStop(1, rgba(col, 0)); g.fillStyle = gr2; g.fillRect(px - sg, py - sg, sg * 2, sg * 2); }
+        g.fillStyle = rgba(col, al); g.fillRect(px - sz / 2, py - sz / 2, sz, sz);
+      }
+      galCv = cn; galRg = Rg;
+      galSpark = [];
+      for (i = 0; i < (coarse ? 46 : 80); i++) { var rr3 = Math.pow(r(), 0.6) * 0.98; galSpark.push({ r: rr3, th: (r() < 0.5 ? 0 : Math.PI) + rr3 * 4.35 + (r() - 0.5) * 1.2, sp: 0.035 / (0.3 + rr3), s: 0.9 + Math.pow(r(), 2) * 2.3, ph: r() * 6.28, tw: 1.5 + r() * 3.5, c: r() < 0.5 ? [255, 240, 208] : [236, 240, 255] }); }
+      motes = [];
+      for (i = 0; i < (coarse ? 14 : 24); i++) motes.push({ x: r() * FW, y: r() * FH, vy: 2 + r() * 5, r: 1.2 + r() * 2.0, a: 0.12 + r() * 0.28, ph: r() * 6.28, tw: 0.5 + r() * 1.2, c: r() < 0.4 ? [255, 220, 170] : [255, 238, 212] });
+      buildArmillary();
+    }
+    function drawGalaxy() {
+      if (!galCv) return;
+      var fa = floorA * (1 - filmA * 0.92); if (fa <= 0.004) return;
+      var aL = smooth(0, 1, astroA);
+      var cx = FW * 0.5, cy = lerp(FH * (portrait ? 0.80 : 0.85), FH * (portrait ? 0.64 : 0.67), aL);
+      if (!portrait) cx = lerp(FW * 0.5, FW * 0.66, aL);
+      var rx = FW * (portrait ? 0.93 : 0.5) * (1 - aL * (portrait ? 0.16 : 0.06)), ratio = portrait ? 0.36 : 0.36, ry = rx * ratio;
+      var ang = 0.5 + t * 0.055, tilt = -0.05 + Math.sin(t * 0.07) * 0.015;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      glowS(cx, cy, rx * 0.86, ry * 1.9, [255, 232, 196], (0.2 - aL * 0.06) * fa * (1 + galaxyFlash * 0.8));
+      glowS(cx, cy, rx * 1.25, ry * 2.6, [116, 126, 224], (0.15 - aL * 0.05) * fa);
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(tilt); ctx.scale(1, ratio);
+      ctx.save(); ctx.rotate(ang);
+      var sc = rx / galRg * 1.06;
+      ctx.globalAlpha = clamp(fa * (0.9 + galaxyFlash * 0.32), 0, 1) * (0.92 - aL * 0.14);
+      ctx.drawImage(galCv, -galRg * sc, -galRg * sc, galRg * 2 * sc, galRg * 2 * sc);
+      ctx.restore();
+      for (var i = 0; i < galSpark.length; i++) {
+        var s = galSpark[i], th = s.th + t * s.sp, x = Math.cos(th) * s.r * rx, y = Math.sin(th) * s.r * rx;
+        var tw = 0.5 + 0.5 * Math.sin(t * s.tw + s.ph), a = tw * fa * 0.85; if (a < 0.03) continue;
+        if (s.s > 1.9) glow(x, y, s.s * 4.2, s.c, a * 0.7);
+        ctx.globalAlpha = clamp(a, 0, 1); ctx.fillStyle = rgba(s.c, 1); var ss = s.s * 0.9; ctx.fillRect(x - ss / 2, y - ss / 2, ss, ss);
+      }
+      ctx.globalAlpha = 1;
+      ctx.restore();
+      glowS(cx, cy, rx * 0.13, ry * 0.85, [255, 250, 238], (0.34 + galaxyFlash * 0.3) * fa);
+      glowS(cx, cy, rx * 0.05, ry * 0.36, [255, 252, 244], 0.55 * fa);
+      ctx.restore();
+    }
+    function buildArmillary() {
+      var r = rng(777), i;
+      armRings = [
+        { R: 1.0, yaw: 0.0, pitch: 0.14, roll: 0.0, w: 1.7, col: [242, 244, 254], nodes: 16, kind: 'line' },
+        { R: 1.0, yaw: 0.92, pitch: -0.42, roll: 0.34, w: 1.25, col: [255, 238, 208], nodes: 11, kind: 'line' },
+        { R: 0.62, yaw: 0.5, pitch: 0.3, roll: 0.8, w: 0.9, col: [226, 234, 252], nodes: 0, kind: 'line', alpha: 0.36 },
+        { R: 1.07, yaw: 0.3, pitch: 1.52, roll: 0.06, w: 0, col: [255, 216, 152], dots: 120, dotS: 1.35, kind: 'dots', alpha: 0.85 },
+        { R: 0.74, yaw: 0.85, pitch: 0.62, roll: -0.46, w: 0, col: [255, 200, 174], dots: 84, dotS: 1.25, kind: 'dots', alpha: 0.75 },
+        { R: 1.44, yaw: 0.0, pitch: 1.45, roll: 0.14, w: 0, col: [255, 226, 174], dots: 130, dotS: 1.5, kind: 'dots', alpha: 0.85, flares: 9 }
+      ];
+      armDust = [];
+      for (i = 0; i < (coarse ? 240 : 400); i++) {
+        var rr = 0.72 + Math.pow(r(), 0.85) * 0.82, a0 = r() * 6.2832, y0 = (r() + r() + r() - 1.5) * 0.16;
+        armDust.push({ r: rr, a: a0, y: y0, sp: (0.16 + r() * 0.16) * (r() < 0.88 ? 1 : -0.6), s: 0.75 + Math.pow(r(), 1.6) * 2.1, al: 0.3 + r() * 0.6, c: r() < 0.55 ? [255, 224, 166] : (r() < 0.82 ? [255, 244, 222] : [255, 200, 164]), tw: 1.4 + r() * 3.2, ph: r() * 6.28, big: r() < 0.07 });
+      }
+      thumbs = [];
+      var defs = portrait ? [
+        { img: 0, ang: 0.1, dist: 1.42, w: 0.5, tilt: -0.1 }, { img: 1, ang: 0.24, dist: 1.3, w: 0.44, tilt: 0.07 }, { img: 2, ang: 0.38, dist: 1.46, w: 0.5, tilt: -0.05 },
+        { img: 3, ang: 0.52, dist: 1.32, w: 0.44, tilt: 0.08 }, { img: 4, ang: 0.66, dist: 1.46, w: 0.5, tilt: -0.07 }, { img: 1, ang: 0.79, dist: 1.3, w: 0.44, tilt: 0.06 }, { img: 2, ang: 0.9, dist: 1.4, w: 0.5, tilt: -0.08 }
+      ] : [
+        { img: 0, ang: 0.14, dist: 1.44, w: 0.46, tilt: -0.1 }, { img: 1, ang: 0.28, dist: 1.24, w: 0.4, tilt: 0.07 }, { img: 2, ang: 0.4, dist: 1.5, w: 0.5, tilt: -0.05 },
+        { img: 3, ang: 0.52, dist: 1.28, w: 0.42, tilt: 0.09 }, { img: 4, ang: 0.63, dist: 1.48, w: 0.48, tilt: -0.08 }, { img: 1, ang: 0.73, dist: 1.24, w: 0.4, tilt: 0.06 },
+        { img: 2, ang: 0.84, dist: 1.42, w: 0.46, tilt: -0.07 }, { img: 0, ang: 0.36, dist: 0.88, w: 0.32, tilt: 0.05 }, { img: 4, ang: 0.58, dist: 0.86, w: 0.32, tilt: -0.06 }, { img: 3, ang: 0.47, dist: 0.92, w: 0.3, tilt: 0.08 }
+      ];
+      defs.forEach(function (d, idx) { thumbs.push({ img: d.img, ang: d.ang * Math.PI, dist: d.dist, w: d.w, tilt: d.tilt, ph: r() * 6.28, d: idx * 0.08 }); });
+    }
+    function armProj(x, y, z, cx, cy, R0, spin, tilt) {
+      var p = rot3(x, y, z, spin, tilt.a, tilt.b);
+      var persp = 1 / (1 - p[2] * 0.17);
+      return [cx + p[0] * persp * R0, cy + p[1] * persp * R0, p[2]];
+    }
+    function ringLocal(ring, th, R) { return rot3(Math.cos(th) * R, Math.sin(th) * R, 0, ring.yaw, ring.pitch, ring.roll); }
+    function drawAstro() {
+      if (astroA <= 0.004) return;
+      var g = astroGeom(), cx = g.cx, cy = g.cy, R0 = g.R0 * (0.66 + 0.34 * easeOutCubic(astroA)), A = astroA, i;
+      var spin = 0.45 + t * 0.13, tilt = { a: -0.3, b: 0.08 };
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      glowS(cx, cy, R0 * 2.5, R0 * 2.3, [255, 232, 196], 0.14 * A);
+      glowS(cx, cy, R0 * 1.25, R0 * 1.2, [255, 240, 212], 0.13 * A);
+      for (i = 0; i < armDust.length; i++) {
+        var d = armDust[i], an = d.a + t * d.sp * 0.55;
+        var p = armProj(Math.cos(an) * d.r, d.y, Math.sin(an) * d.r, cx, cy, R0, spin, tilt);
+        var dep = (p[2] + 1.35) / 2.35, tw = 0.58 + 0.42 * Math.sin(t * d.tw + d.ph);
+        var al = clamp(d.al * (0.28 + 0.72 * dep) * tw * A * clamp((A - 0.05) * 3, 0, 1), 0, 1); if (al < 0.03) continue;
+        var ss = d.s * (0.6 + 0.7 * dep) * (portrait ? 0.9 : 1.0);
+        if (d.big) glow(p[0], p[1], d.s * 3.4, d.c, al * 0.62);
+        ctx.fillStyle = rgba(d.c, al); ctx.fillRect(p[0] - ss / 2, p[1] - ss / 2, ss, ss);
+      }
+      for (var ri = 0; ri < armRings.length; ri++) {
+        var rg = armRings[ri], ra = clamp(astroA * 1.25 - ri * 0.05, 0, 1); if (ra <= 0.01) continue;
+        var RR = R0 * ra, alphaK = (rg.alpha || 1) * ra;
+        if (rg.kind === 'line') {
+          var segs = 72, half, th, lp, pp, i2;
+          for (half = 0; half < 2; half++) {
+            ctx.beginPath();
+            for (i2 = half; i2 <= segs; i2 += 2) {
+              th = i2 / segs * 6.2832 + spin * 0.35;
+              lp = ringLocal(rg, th, rg.R); pp = armProj(lp[0], lp[1], lp[2], cx, cy, RR, spin, tilt);
+              if (i2 === half) ctx.moveTo(pp[0], pp[1]); else ctx.lineTo(pp[0], pp[1]);
+            }
+            ctx.strokeStyle = rgba(rg.col, (half ? 0.85 : 0.4) * alphaK); ctx.lineWidth = rg.w * (half ? 1 : 0.7); ctx.stroke();
+            ctx.strokeStyle = rgba(rg.col, 0.1 * alphaK); ctx.lineWidth = rg.w * 4.5; ctx.stroke();
+          }
+          if (rg.nodes) {
+            for (i = 0; i < rg.nodes; i++) {
+              var thb = i / rg.nodes * 6.2832 + spin * 0.35 + 0.2;
+              var lb = ringLocal(rg, thb, rg.R), pb = armProj(lb[0], lb[1], lb[2], cx, cy, RR, spin, tilt);
+              var depb = clamp((pb[2] + 1.15) / 2.1, 0, 1);
+              var bna = clamp((astroA - 0.3) * 2.0, 0, 1) * (0.5 + 0.5 * depb) * (0.8 + 0.2 * Math.sin(t * 1.9 + i));
+              if (bna < 0.02) continue;
+              var nr = R0 * (0.013 + 0.014 * depb) * (0.8 + 0.4 * ((i * 7) % 3) / 2);
+              glow(pb[0], pb[1], nr * (7 + 6 * depb), rg.col, 0.55 * bna * ra);
+              glow(pb[0], pb[1], nr * 2.6, [255, 250, 240], 0.9 * bna * ra);
+              ctx.fillStyle = rgba([255, 252, 246], clamp(bna * 1.1, 0, 1) * ra); ctx.beginPath(); ctx.arc(pb[0], pb[1], nr * 0.7, 0, 6.2832); ctx.fill();
+              if (depb > 0.45 && i % 2 === 0) { var L = nr * (5.5 + 4 * depb); ctx.strokeStyle = rgba(rg.col, 0.55 * bna * ra); ctx.lineWidth = 1.1; ctx.beginPath(); ctx.moveTo(pb[0] - L, pb[1]); ctx.lineTo(pb[0] + L, pb[1]); ctx.moveTo(pb[0], pb[1] - L); ctx.lineTo(pb[0], pb[1] + L); ctx.stroke(); }
+            }
+          }
+        } else {
+          for (i = 0; i < rg.dots; i++) {
+            var thd = i / rg.dots * 6.2832 + spin * 0.3;
+            var ld = ringLocal(rg, thd, rg.R), pd = armProj(ld[0], ld[1], ld[2], cx, cy, RR, spin, tilt);
+            var depd = clamp((pd[2] + 1.15) / 2.1, 0, 1);
+            var twd = 0.55 + 0.45 * Math.sin(t * 2.4 + i * 1.31);
+            var ald = clamp(alphaK * (0.3 + 0.7 * depd) * (0.45 + 0.55 * twd), 0, 1); if (ald < 0.03) continue;
+            var sgd = (rg.dotS || 1.2) * (portrait ? 1.0 : 1.25) * (0.65 + 0.55 * twd) * (0.7 + 0.5 * depd);
+            if (i % 11 === 0 || (rg.flares && i % Math.round(rg.dots / rg.flares) === 0)) {
+              var fla = ald * (rg.flares ? 1 : 0.5); glow(pd[0], pd[1], R0 * (rg.flares ? 0.085 : 0.04), rg.col, 0.62 * fla);
+              if (rg.flares && depd > 0.4) { var Lf = R0 * 0.11 * fla; ctx.strokeStyle = rgba([255, 244, 220], 0.6 * fla); ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(pd[0] - Lf, pd[1]); ctx.lineTo(pd[0] + Lf, pd[1]); ctx.moveTo(pd[0], pd[1] - Lf * 0.62); ctx.lineTo(pd[0], pd[1] + Lf * 0.62); ctx.stroke(); }
+            }
+            ctx.fillStyle = rgba(rg.col, ald); ctx.fillRect(pd[0] - sgd / 2, pd[1] - sgd / 2, sgd, sgd);
+          }
+        }
+      }
+      var na = clamp((astroA - 0.25) * 1.8, 0, 1);
+      if (na > 0.01) {
+        var pTop = armProj(0, -1.0, 0, cx, cy, R0, spin, tilt), pTip = armProj(0, -2.06, 0, cx, cy, R0, spin, tilt);
+        var pIn = armProj(0, -0.4, 0, cx, cy, R0, spin, tilt);
+        var dx = pTip[0] - pTop[0], dy = pTip[1] - pTop[1], dl = Math.sqrt(dx * dx + dy * dy) || 1, ux = dx / dl, uy = dy / dl, nW = R0 * 0.042;
+        var ng = ctx.createLinearGradient(pTip[0], pTip[1], pTop[0], pTop[1]);
+        ng.addColorStop(0, rgba([255, 250, 238], 0.95 * na)); ng.addColorStop(0.5, rgba([255, 236, 200], 0.78 * na)); ng.addColorStop(1, rgba([255, 222, 170], 0.22 * na));
+        ctx.fillStyle = ng; ctx.beginPath(); ctx.moveTo(pTop[0] - uy * nW, pTop[1] + ux * nW); ctx.lineTo(pTip[0], pTip[1]); ctx.lineTo(pTop[0] + uy * nW, pTop[1] - ux * nW); ctx.closePath(); ctx.fill();
+        glow(pTop[0], pTop[1], R0 * 0.22, [255, 244, 222], 0.85 * na); glow(pTop[0], pTop[1], R0 * 0.06, [255, 252, 244], 0.95 * na); glow(pTip[0], pTip[1], R0 * 0.1, [255, 246, 226], 0.7 * na);
+        // short inner pointer hanging from the ring top (stops above the 2027 text)
+        var ig = ctx.createLinearGradient(pTop[0], pTop[1], pIn[0], pIn[1]);
+        ig.addColorStop(0, rgba([255, 252, 242], 0.95 * na)); ig.addColorStop(0.7, rgba([255, 240, 210], 0.5 * na)); ig.addColorStop(1, rgba([255, 236, 200], 0));
+        ctx.strokeStyle = ig; ctx.lineWidth = Math.max(1.6, R0 * 0.022); ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(pTop[0], pTop[1]); ctx.lineTo(pIn[0], pIn[1]); ctx.stroke();
+        glow(pIn[0], pIn[1], R0 * 0.045, [255, 246, 224], 0.6 * na);
+      }
+      if (astroA > 0.2) {
+        for (i = 0; i < thumbs.length; i++) {
+          var th = thumbs[i], ta = clamp((astroA - 0.2 - th.d) * 2.4, 0, 1); if (ta <= 0.01) continue;
+          var ang = th.ang + Math.sin(t * 0.16 + th.ph) * 0.03;
+          var x = cx + Math.cos(ang) * th.dist * R0 * 1.02, y = cy + Math.sin(ang) * th.dist * R0 * 0.74 + Math.sin(t * 0.8 + th.ph) * 3 + R0 * 0.02;
+          var w = R0 * th.w * (portrait ? 1.16 : 1.0) * (0.82 + 0.18 * ta), h = w * 9 / 16;
+          var img = IMGS[th.img]; if (!img || !img.complete || !img.naturalWidth) continue;
+          ctx.save(); ctx.globalAlpha = clamp(ta, 0, 1); ctx.translate(x, y); ctx.rotate(th.tilt + Math.sin(t * 0.5 + th.ph) * 0.025);
+          ctx.shadowColor = 'rgba(0,0,0,.75)'; ctx.shadowBlur = 16; ctx.shadowOffsetY = 5;
+          ctx.fillStyle = '#0a0910'; ctx.fillRect(-w / 2 - 2.5, -h / 2 - 2.5, w + 5, h + 5); ctx.shadowColor = 'transparent';
+          ctx.drawImage(img, -w / 2, -h / 2, w, h);
+          ctx.strokeStyle = rgba([230, 204, 154], 0.75 * ta); ctx.lineWidth = 1; ctx.strokeRect(-w / 2 - 1, -h / 2 - 1, w + 2, h + 2);
+          ctx.restore();
+        }
+      }
+      ctx.restore();
+    }
+    function draw() {
+      ctx.clearRect(0, 0, FW, FH);
+      if (bgCv) ctx.drawImage(bgCv, 0, 0, FW, FH);
+      drawStars();
+      drawGalaxy();
+      drawAstro();
+      if (astroA > 0.3) { var g = astroGeom(); ctx.save(); ctx.globalCompositeOperation = 'lighter'; glowS(g.cx, g.cy, g.R0 * 0.66, g.R0 * 0.46, [255, 238, 204], 0.2 * astroA); ctx.restore(); }
+      drawFireworks();
+      for (var fi = 0; fi < forms.length; fi++) drawForm(forms[fi]);
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      for (var mi = 0; mi < motes.length; mi++) {
+        var o = motes[mi], yy = ((o.y - t * o.vy) % (FH + 40) + (FH + 40)) % (FH + 40) - 20, xx = o.x + Math.sin(t * 0.25 + o.ph) * 16;
+        var twm = 0.5 + 0.5 * Math.sin(t * o.tw + o.ph);
+        glow(xx, yy, o.r * 3.4, o.c, o.a * twm); ctx.globalAlpha = clamp(o.a * 2.4 * twm, 0, 1); ctx.fillStyle = '#fff6e6'; ctx.fillRect(xx - o.r * 0.28, yy - o.r * 0.28, o.r * 0.56, o.r * 0.56); ctx.globalAlpha = 1;
+      }
+      ctx.restore();
       if (galaxyFlash > 0.02) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; glowS(FW * .5, FH * (portrait ? .78 : .8), FW * .7, FH * .25, [255, 236, 200], 0.2 * galaxyFlash); ctx.restore(); }
     }
 
